@@ -138,18 +138,20 @@
             });
 
             const parentSet = new Set();
-            for (let i = 0; i < 4; i++) parentSet.add(i);
+            for (let i = 0; i < Config.TOP_CROSS_COUNT; i++) parentSet.add(i);
 
-            // top 4 of mass (indexed[4..23]) — find 4 most unique vs elite
+            // top-N of mass (indexed[TOP_CROSS_COUNT..23], всего 20 кандидатов) —
+            // найти TOP_CROSS_COUNT самых уникальных относительно элиты
+            const MASS_POOL_END = 24;
             const uniquenessValues = [];
-            for (let i = 4; i < 24; i++) {
+            for (let i = Config.TOP_CROSS_COUNT; i < MASS_POOL_END; i++) {
                 const u = computeUniquenessIndex(indexed[0].chromo.genes, indexed[i].chromo.genes);
                 uniquenessValues.push({ index: i, value: u });
             }
             uniquenessValues.sort(function (a, b) { return b.value - a.value; });
 
             const uniqueIndices = new Set();
-            for (let i = 0; i < 4; i++) {
+            for (let i = 0; i < Config.TOP_CROSS_COUNT; i++) {
                 const idx = uniquenessValues[i].index;
                 uniqueIndices.add(idx);
                 parentSet.add(idx);
@@ -163,18 +165,20 @@
             }
             shuffle(remainingIndices);
 
-            const randomIndices = remainingIndices.slice(0, 4);
+            const randomIndices = remainingIndices.slice(0, Config.TOP_CROSS_COUNT);
             for (let i = 0; i < remainingIndices.length; i++) parentSet.add(remainingIndices[i]);
 
             for (let m = 0; m < indexed.length; m++) {
                 indexed[m].hasOffspring = parentSet.has(m);
-                indexed[m].isElite = m < 4;
+                indexed[m].isElite = m < Config.TOP_CROSS_COUNT;
             }
 
             _prevIndexed = indexed.slice().sort(function (a, b) { return a.origIndex - b.origIndex; });
 
-            _population.push(Chromosome.clone(indexed[0].chromo));
-            _population[_population.length - 1].parents = [indexed[0].chromo];
+            for (let e = 0; e < Config.ELITE_COUNT; e++) {
+                _population.push(Chromosome.clone(indexed[e].chromo));
+                _population[_population.length - 1].parents = [indexed[e].chromo];
+            }
 
             for (let n = 0; n < Config.RANDOM_COUNT; n++) {
                 const chromo = Chromosome.generate();
@@ -183,7 +187,7 @@
             }
 
             const sortedUnique = [...uniqueIndices].sort(function (a, b) { return a - b; });
-            for (let i = 0; i < 4; i++) {
+            for (let i = 0; i < Config.TOP_CROSS_COUNT; i++) {
                 const pa = indexed[i].chromo;
                 const pb = indexed[sortedUnique[i]].chromo;
                 const result = Chromosome.crossover(pa, pb);
@@ -193,7 +197,7 @@
                 _population.push(result.offspringB);
             }
 
-            for (let i = 0; i < 4; i++) {
+            for (let i = 0; i < Config.TOP_CROSS_COUNT; i++) {
                 const pa = indexed[i].chromo;
                 const pb = indexed[randomIndices[i]].chromo;
                 const result = Chromosome.crossover(pa, pb);

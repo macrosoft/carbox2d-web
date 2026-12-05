@@ -3,8 +3,10 @@ const CarFactory = (function () {
 
     const CAR_FILTER = { filterCategoryBits: Config.CAT_CAR, filterMaskBits: Config.CAT_TRACK | Config.CAT_DEBRIS, filterGroupIndex: -1 };
 
-    function computeDropY(chromo) {
-        const { vertices, wheels } = CarBuilder.computeCarData(chromo);
+    // Принимает уже декодированные данные машины (см. CarBuilder.computeCarData),
+    // чтобы не декодировать хромосому повторно
+    function computeDropY(carData) {
+        const { vertices, wheels } = carData;
         let minLocalY = 0;
         for (let i = 1; i < vertices.length; i++) {
             if (vertices[i][1] < minLocalY) {
@@ -22,10 +24,10 @@ const CarFactory = (function () {
         return Config.TRACK_THICK + Config.DROP_CLEARANCE - minLocalY;
     }
 
-    function _createChassisBody(worldInstance, chromo) {
+    function _createChassisBody(worldInstance, carData) {
         return worldInstance.createBody({
             type: 'dynamic',
-            position: planck.Vec2(Config.START_POS_X, computeDropY(chromo)),
+            position: planck.Vec2(Config.START_POS_X, computeDropY(carData)),
             allowSleep: false,
             bullet: true
         });
@@ -33,7 +35,6 @@ const CarFactory = (function () {
 
     function _createChassisFixtures(chassis, vertices) {
         const segFixtures = [];
-        const segShapes = [];
         for (let i = 0; i < Config.NUM_SEGMENTS; i++) {
             const ni = (i + 1) % Config.NUM_SEGMENTS;
             const p1x = vertices[i + 1][0];
@@ -47,12 +48,11 @@ const CarFactory = (function () {
             );
             fixture.segmentIndex = i;
             segFixtures.push(fixture);
-            segShapes.push([planck.Vec2(0, 0), planck.Vec2(p1x, p1y), planck.Vec2(p2x, p2y)]);
         }
-        return { segFixtures, segShapes };
+        return { segFixtures };
     }
 
-    function _initChassisData(chassis, vertices, segColors, axleColors, segFixtures, segShapes) {
+    function _initChassisData(chassis, vertices, segColors, axleColors, segFixtures) {
         chassis.axles = [];
         chassis.springs = [];
         chassis.wheels = [];
@@ -68,7 +68,6 @@ const CarFactory = (function () {
         chassis.segmentBreakFlags = new Array(Config.NUM_SEGMENTS).fill(false);
         chassis.wheelOnSegment = [];
         chassis.segFixtures = segFixtures;
-        chassis.segShapes = segShapes;
     }
 
     function _createWheelAssembly(worldInstance, chassis, i, decoded, vertices) {
@@ -95,7 +94,6 @@ const CarFactory = (function () {
         );
         mountFixture.axleMount = true;
         mountFixture.wheelIndex = i;
-        mountFixture._breakMass = 2 * 0.04;
         chassis.mountFixtures.push(mountFixture);
         chassis.axleBreakFlags.push(false);
         chassis.wheelActive.push(true);
@@ -160,11 +158,12 @@ const CarFactory = (function () {
         chassis.wheels.push({ body: wheelBody, joint: wheelJoint, radius: wheelRadius });
     }
 
-    function createCar(worldInstance, chromo) {
-        const { decoded, vertices, segColors, axleColors } = CarBuilder.computeCarData(chromo);
-        const chassis = _createChassisBody(worldInstance, chromo);
-        const { segFixtures, segShapes } = _createChassisFixtures(chassis, vertices);
-        _initChassisData(chassis, vertices, segColors, axleColors, segFixtures, segShapes);
+    function createCar(worldInstance, chromo, carData) {
+        const data = carData || CarBuilder.computeCarData(chromo);
+        const { decoded, vertices, segColors, axleColors } = data;
+        const chassis = _createChassisBody(worldInstance, data);
+        const { segFixtures } = _createChassisFixtures(chassis, vertices);
+        _initChassisData(chassis, vertices, segColors, axleColors, segFixtures);
         for (let i = 0; i < decoded.wheelOn.length; i++) {
             _createWheelAssembly(worldInstance, chassis, i, decoded, vertices);
         }

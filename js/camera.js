@@ -37,16 +37,5 @@ const Camera = (function () {
         this.cameraY += (this.targetY - this.cameraY) * Config.CAMERA_SMOOTH;
     };
 
-    Camera.prototype.getTransform = function (scale) {
-        const cx = this.cameraX * scale;
-        const cy = this.cameraY * scale;
-        const w = this.w;
-        const h = this.h;
-        return {
-            toX: function (wx) { return wx * scale - cx + w / 2; },
-            toY: function (wy) { return -wy * scale + cy + h / 2; }
-        };
-    };
-
     return { Camera: Camera };
 })();

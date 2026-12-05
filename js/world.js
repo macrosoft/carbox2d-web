@@ -65,8 +65,9 @@ const World = (function () {
     World.prototype._initState = function (chromo) {
         this.chromo = chromo;
         initPhysics(this);
-        this.chassis = CarFactory.createCar(this.world, chromo);
-        this.startPos = planck.Vec2(Config.START_POS_X, CarFactory.computeDropY(chromo));
+        const carData = CarBuilder.computeCarData(chromo);
+        this.chassis = CarFactory.createCar(this.world, chromo, carData);
+        this.startPos = planck.Vec2(Config.START_POS_X, CarFactory.computeDropY(carData));
         this.iteration = 0;
         this.maxPosition = 0;
         this.furthestPos = null;

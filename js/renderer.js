@@ -59,7 +59,10 @@ const Renderer = (function () {
     };
 
     Renderer.prototype.setFlagPos = function (pos) {
+        if (pos === this.flagPos) return;
         this.flagPos = pos;
+        // groundY зависит только от wx — считаем один раз при смене позиции, а не каждый кадр
+        this.flagGroundY = pos ? findGroundY(pos.x) : null;
     };
 
     Renderer.prototype.drawLightChassis = function (geometry, x, y, scale, angle) {
@@ -192,7 +195,7 @@ const Renderer = (function () {
         }
 
         if (this.flagPos) {
-            drawFlag(ctx, toX, toY, scale, this.flagPos.x, this.flagPos.y);
+            drawFlag(ctx, toX, toY, scale, this.flagPos.x, this.flagGroundY);
         }
 
         if (chassis) {
@@ -439,7 +442,7 @@ const Renderer = (function () {
         }
     };
 
-    function drawFlag(ctx, toX, toY, scale, wx, wy) {
+    function findGroundY(wx) {
         let groundY = null;
         for (let i = 0; i < _trackCount; i++) {
             const base = i * 3;
@@ -473,7 +476,11 @@ const Renderer = (function () {
                 }
             }
         }
+        return groundY;
+    }
 
+    function drawFlag(ctx, toX, toY, scale, wx, groundY) {
+        if (groundY === null) return;
         const bx = toX(wx);
         const by = toY(groundY);
         const poleH = 0.9 * scale;
