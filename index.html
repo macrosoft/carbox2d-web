@@ -163,15 +163,13 @@
             </div>
         </div>
     </div>
-  <script src="js/planck.min.js"></script>
+    <!-- Main thread: только UI/рендеринг. Физика (planck, world, car_factory,
+         prng) живёт в js/physics_worker.js и подключается там через importScripts. -->
     <script src="js/config.js"></script>
     <script src="js/theme.js"></script>
     <script src="js/track_loader.js"></script>
     <script src="js/chromosome.js"></script>
     <script src="js/car_builder.js"></script>
-    <script src="js/car_factory.js"></script>
-    <script src="js/prng.js"></script>
-    <script src="js/world.js"></script>
     <script src="js/hud.js"></script>
     <script src="js/camera.js"></script>
     <script src="js/renderer.js"></script>

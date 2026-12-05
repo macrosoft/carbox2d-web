@@ -59,7 +59,8 @@ const Renderer = (function () {
     };
 
     Renderer.prototype.setFlagPos = function (pos) {
-        if (pos === this.flagPos) return;
+        // Снапшоты приходят новым объектом каждый кадр — сравниваем по x
+        if (this.flagPos && pos && this.flagPos.x === pos.x) return;
         this.flagPos = pos;
         // groundY зависит только от wx — считаем один раз при смене позиции, а не каждый кадр
         this.flagGroundY = pos ? findGroundY(pos.x) : null;
@@ -139,7 +140,9 @@ const Renderer = (function () {
         ctx.restore();
     };
 
-    Renderer.prototype.draw = function (chassis, parentChromos, sparks) {
+    // state — снапшот из physics worker'а (см. buildSnapshot в physics_worker.js),
+    // chromo — хромосома текущей машины (статичная геометрия через CarBuilder).
+    Renderer.prototype.draw = function (state, chromo, parentChromos) {
         // Resize не вызываем каждый кадр без необходимости: присваивание
         // canvas.width/height в Camera.resize() приводит к reallocation буфера
         // и сбросу состояния ctx. Проверяем только фактические изменения:
@@ -207,12 +210,10 @@ const Renderer = (function () {
             drawFlag(ctx, toX, toY, scale, this.flagPos.x, this.flagGroundY);
         }
 
-        if (chassis) {
-            this.drawChassis(chassis, toX, toY, scale);
-        }
-
-        if (sparks) {
-            this.drawSparks(sparks, toX, toY, scale);
+        if (state && chromo) {
+            const geometry = CarBuilder.getCarGeometry(chromo);
+            this.drawChassis(state, geometry, toX, toY, scale);
+            this.drawSparks(state.sparks, toX, toY, scale);
         }
 
         if (parentChromos && parentChromos.length > 0) {
@@ -241,90 +242,67 @@ const Renderer = (function () {
         }
     };
 
-    Renderer.prototype.drawChassis = function (chassis, toX, toY, scale) {
+    Renderer.prototype.drawChassis = function (state, geometry, toX, toY, scale) {
         const ctx = this.ctx;
 
-        if (chassis.debris) {
-            for (let d = 0; d < chassis.debris.length; d++) {
-                this.drawDebrisPiece(chassis.debris[d], toX, toY, scale);
+        // Обломки (сломанные сегменты, части колёс) — мировые полигоны из снапшота
+        for (let d = 0; d < state.debris.length; d++) {
+            const piece = state.debris[d];
+            const fill = piece.c.replace('rgb', 'rgba').replace(')', ',' + Config.RGBA_ALPHA + ')');
+            for (let p = 0; p < piece.polys.length; p++) {
+                drawWorldPoly(ctx, toX, toY, scale, piece.polys[p], fill, piece.c);
             }
         }
 
-        if (chassis.wheels) {
-            chassis.wheels.forEach(function(wheel) {
-                if (!wheel) return;
-                const wPos = wheel.body.getPosition();
-                const wAngle = wheel.body.getAngle();
-                const wx = toX(wPos.x);
-                const wy = toY(wPos.y);
-                const wr = wheel.radius * scale;
+        // Колёса — круги в мировых координатах
+        for (let i = 0; i < state.wheels.length; i++) {
+            const w = state.wheels[i];
+            if (!w) continue;
+            const wr = (geometry.wheels[i] ? geometry.wheels[i].radius : 0.3) * scale;
 
-                ctx.save();
-                ctx.translate(wx, wy);
-                ctx.rotate(-wAngle);
+            ctx.save();
+            ctx.translate(toX(w.x), toY(w.y));
+            ctx.rotate(-w.a);
 
-                ctx.beginPath();
-                ctx.arc(0, 0, wr, 0, 2 * Math.PI);
-                ctx.fillStyle = _getColors().track;
-                ctx.fill();
-                ctx.strokeStyle = _getColors().stroke;
-                ctx.lineWidth = 1;
-                ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(0, 0, wr, 0, 2 * Math.PI);
+            ctx.fillStyle = _getColors().track;
+            ctx.fill();
+            ctx.strokeStyle = _getColors().stroke;
+            ctx.lineWidth = 1;
+            ctx.stroke();
 
-                ctx.beginPath();
-                ctx.moveTo(0, 0);
-                ctx.lineTo(wr, 0);
-                ctx.strokeStyle = _getColors().stroke;
-                ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(wr, 0);
+            ctx.stroke();
 
-                ctx.restore();
-            });
+            ctx.restore();
         }
 
-        if (chassis.axles) {
-            chassis.axles.forEach(function(axle, idx) {
-                if (!axle) return;
-                const aPos = axle.getPosition();
-                const aAngle = axle.getAngle();
-                const ax = toX(aPos.x);
-                const ay = toY(aPos.y);
-
-                const axleColor = chassis.axleColors && chassis.axleColors[idx] ? chassis.axleColors[idx] : 'rgb(128,128,128)';
-
-                ctx.save();
-                ctx.translate(ax, ay);
-                ctx.rotate(-aAngle);
-                ctx.fillStyle = axleColor;
-                ctx.strokeStyle = axleColor;
-                ctx.lineWidth = 1;
-
-                let fix = axle.getFixtureList();
-                while (fix) {
-                    const shape = fix.getShape();
-                    if (shape.m_vertices && shape.m_vertices.length === 4) {
-                        drawPolyVerts(ctx, shape.m_vertices, scale, axleColor, axleColor);
-                    }
-                    fix = fix.getNext();
-                }
-
-                ctx.restore();
-            });
+        // Оси — текущие fixture'ы как мировые полигоны (после слома вместо
+        // одной оси два обломка; worker присылает фактические вершины)
+        for (let i = 0; i < state.wheels.length; i++) {
+            const w = state.wheels[i];
+            if (!w) continue;
+            const axleColor = geometry.axleColors && geometry.axleColors[i] ? geometry.axleColors[i] : 'rgb(128,128,128)';
+            ctx.lineWidth = 1;
+            for (let p = 0; p < w.polys.length; p++) {
+                drawWorldPoly(ctx, toX, toY, scale, w.polys[p], axleColor, axleColor);
+            }
         }
 
-        const pos = chassis.getPosition();
-        const angle = chassis.getAngle();
-        const sx = toX(pos.x);
-        const sy = toY(pos.y);
-
+        // Шасси в локальном пространстве: треугольники сегментов + mount-болты
+        const pos = state.chassis;
         ctx.save();
-        ctx.translate(sx, sy);
-        ctx.rotate(-angle);
+        ctx.translate(toX(pos.x), toY(pos.y));
+        ctx.rotate(-pos.a);
 
         ctx.lineWidth = 1.5;
 
-        const verts = chassis.vertices;
-        const segColors = chassis.colors;
-        const NUM = segColors ? segColors.length : 8;
+        const verts = geometry.vertices;
+        const segColors = geometry.colors;
+        const NUM = Config.NUM_SEGMENTS;
 
         const centerX = verts[0][0] * scale;
         const centerY = -verts[0][1] * scale;
@@ -332,60 +310,40 @@ const Renderer = (function () {
         ctx.lineJoin = 'round';
 
         for (let i = 0; i < NUM; i++) {
-            if (!chassis.segFixtures || chassis.segFixtures[i]) {
-                const v1 = verts[i + 1];
-                const v2 = verts[(i + 2) > NUM ? 1 : i + 2];
-                const col = segColors[i] || 'rgb(128,128,128)';
+            if (state.broken[i]) continue;
+            const v1 = verts[i + 1];
+            const v2 = verts[(i + 2) > NUM ? 1 : i + 2];
+            const col = segColors[i] || 'rgb(128,128,128)';
 
-                ctx.beginPath();
-                ctx.moveTo(centerX, centerY);
-                ctx.lineTo(v1[0] * scale, -v1[1] * scale);
-                ctx.lineTo(v2[0] * scale, -v2[1] * scale);
-                ctx.closePath();
-                ctx.fillStyle = col.replace('rgb', 'rgba').replace(')', ',' + Config.RGBA_ALPHA + ')');
-                ctx.fill();
-                ctx.strokeStyle = col;
-                ctx.stroke();
-            }
+            ctx.beginPath();
+            ctx.moveTo(centerX, centerY);
+            ctx.lineTo(v1[0] * scale, -v1[1] * scale);
+            ctx.lineTo(v2[0] * scale, -v2[1] * scale);
+            ctx.closePath();
+            ctx.fillStyle = col.replace('rgb', 'rgba').replace(')', ',' + Config.RGBA_ALPHA + ')');
+            ctx.fill();
+            ctx.strokeStyle = col;
+            ctx.stroke();
         }
 
-        let mountFix = chassis.getFixtureList();
-        while (mountFix) {
-            const mShape = mountFix.getShape();
-            if (mShape.m_vertices && mShape.m_vertices.length === 4) {
-                const wIdx = mountFix.wheelIndex;
-                const mountCol = chassis.axleColors && chassis.axleColors[wIdx] ? chassis.axleColors[wIdx] : 'rgb(128,128,128)';
-                drawPolyVerts(ctx, mShape.m_vertices, scale,
-                    mountCol.replace('rgb', 'rgba').replace(')', ',' + Config.RGBA_ALPHA + ')'), mountCol);
-            }
-            mountFix = mountFix.getNext();
-        }
+        // Mount-фикстуры детерминированы хромосомой: бокс у точки крепления,
+        // повёрнутый на угол оси. Рисуем только для живых колёс.
+        for (let i = 0; i < geometry.wheels.length; i++) {
+            const gw = geometry.wheels[i];
+            if (!gw) continue;
+            if (!state.wheels[i] || !state.wheels[i].active) continue;
+            const mountCol = geometry.axleColors && geometry.axleColors[i] ? geometry.axleColors[i] : 'rgb(128,128,128)';
+            const hw = Config.MOUNT_BOX_HW * scale;
+            const hh = Config.MOUNT_BOX_HH * scale;
 
-        ctx.restore();
-    };
-
-    Renderer.prototype.drawDebrisPiece = function (debris, toX, toY, scale) {
-        const ctx = this.ctx;
-        const body = debris.body;
-        const color = debris.color;
-        const pos = body.getPosition();
-        const angle = body.getAngle();
-        const sx = toX(pos.x);
-        const sy = toY(pos.y);
-
-        ctx.save();
-        ctx.translate(sx, sy);
-        ctx.rotate(-angle);
-        ctx.lineWidth = 1.5;
-
-        let fix = body.getFixtureList();
-        while (fix) {
-            const shape = fix.getShape();
-            if (shape.m_vertices) {
-                drawPolyVerts(ctx, shape.m_vertices, scale,
-                    color.replace('rgb', 'rgba').replace(')', ',' + Config.RGBA_ALPHA + ')'), color);
-            }
-            fix = fix.getNext();
+            ctx.save();
+            ctx.translate(gw.pos.x * scale, -gw.pos.y * scale);
+            ctx.rotate(-gw.angle);
+            ctx.fillStyle = mountCol.replace('rgb', 'rgba').replace(')', ',' + Config.RGBA_ALPHA + ')');
+            ctx.strokeStyle = mountCol;
+            ctx.fillRect(-hw, -hh, hw * 2, hh * 2);
+            ctx.strokeRect(-hw, -hh, hw * 2, hh * 2);
+            ctx.restore();
         }
 
         ctx.restore();
@@ -394,28 +352,11 @@ const Renderer = (function () {
     Renderer.prototype.drawSparks = function (sparks, toX, toY, scale) {
         const ctx = this.ctx;
         for (let i = 0; i < sparks.length; i++) {
-            const body = sparks[i].body;
-            const color = sparks[i].color;
-            const pos = body.getPosition();
-            const angle = body.getAngle();
-            const sx = toX(pos.x);
-            const sy = toY(pos.y);
-
-            ctx.save();
-            ctx.translate(sx, sy);
-            ctx.rotate(-angle);
-
-            let fix = body.getFixtureList();
-            while (fix) {
-                const shape = fix.getShape();
-                if (shape.m_vertices) {
-                    drawPolyVerts(ctx, shape.m_vertices, scale,
-                        color.replace('rgb', 'rgba').replace(')', ',' + Config.RGBA_ALPHA + ')'), null);
-                }
-                fix = fix.getNext();
+            const s = sparks[i];
+            const fill = s.c.replace('rgb', 'rgba').replace(')', ',' + Config.RGBA_ALPHA + ')');
+            for (let p = 0; p < s.polys.length; p++) {
+                drawWorldPoly(ctx, toX, toY, scale, s.polys[p], fill, null);
             }
-
-            ctx.restore();
         }
     };
 
@@ -485,13 +426,14 @@ const Renderer = (function () {
         ctx.stroke();
     }
 
-    // Рисует замкнутый полигон из локальных вершин fixture в мировых координатах screen-space.
-    // fillColor/strokeColor — null, если соответствующая обводка/заливка не нужна.
-    function drawPolyVerts(ctx, verts, scale, fillColor, strokeColor) {
+    // Рисует замкнутый полигон из плоского массива мировых вершин [x0,y0,x1,y1,...]
+    // (снапшот worker'а) в screen-space. fillColor/strokeColor — null, если
+    // соответствующая обводка/заливка не нужна.
+    function drawWorldPoly(ctx, toX, toY, scale, verts, fillColor, strokeColor) {
         ctx.beginPath();
-        ctx.moveTo(verts[0].x * scale, -verts[0].y * scale);
-        for (let v = 1; v < verts.length; v++) {
-            ctx.lineTo(verts[v].x * scale, -verts[v].y * scale);
+        ctx.moveTo(toX(verts[0]), toY(verts[1]));
+        for (let v = 2; v < verts.length; v += 2) {
+            ctx.lineTo(toX(verts[v]), toY(verts[v + 1]));
         }
         ctx.closePath();
         if (fillColor) {

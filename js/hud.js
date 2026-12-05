@@ -72,14 +72,15 @@ const HUD = (function () {
         return m + ':' + (s < 10 ? '0' : '') + s;
     }
 
-    function update(world) {
+    // st — снапшот состояния из physics worker'а
+    function update(st) {
         if (!_container) init();
 
-        _scoreEl.textContent = 'Score: ' + world.getScore().toFixed(1);
-        _timeEl.textContent = 'Time: ' + formatTime(world.getRemainingTime());
-        _torqueEl.textContent = 'Torque: ' + world.getTorque().toFixed(1);
-        _massEl.textContent = 'Mass: ' + world.getMass().toFixed(1);
-        _speedEl.textContent = 'Speed: ' + world.getSpeed().toFixed(1);
+        _scoreEl.textContent = 'Score: ' + st.score.toFixed(1);
+        _timeEl.textContent = 'Time: ' + formatTime(st.remaining);
+        _torqueEl.textContent = 'Torque: ' + st.torque.toFixed(1);
+        _massEl.textContent = 'Mass: ' + st.mass.toFixed(1);
+        _speedEl.textContent = 'Speed: ' + st.speed.toFixed(1);
     }
 
     function updateGeneration(gen, carIndex) {

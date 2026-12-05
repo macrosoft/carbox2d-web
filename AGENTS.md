@@ -3,7 +3,8 @@
 - IIFE + revealing module pattern: `const Module = (function(){ ... })();`
 - `'use strict'` at top of each IIFE.
 - All constants in `Config` namespace (`Config.*`).
-- Script loading order: planck.min.js → config.js → theme.js → track_loader.js → chromosome.js → car_builder.js → car_factory.js → prng.js → world.js → hud.js → camera.js → renderer.js → game.js.
+- Script loading order (main thread): config.js → theme.js → track_loader.js → chromosome.js → car_builder.js → hud.js → camera.js → renderer.js → game.js.
+- Worker (`js/physics_worker.js`) loads via `importScripts`: planck.min.js → config.js → prng.js → car_builder.js → car_factory.js → chromosome.js → evolution.js → world.js. The main thread does NOT load planck/world/car_factory/prng.
 
 ## Physics (Planck.js)
 - `planck.js` (no `b2` prefix). Methods: `lowerCamelCase`.
@@ -14,12 +15,14 @@
 **track_loader.js** — async load `track_data.bin` (Float32LE: x, y, angle × 500 segments).
 **chromosome.js** — DNA: `{ genes: Float32Array(40), colors: Array(16) }`.
 **car_builder.js** — decode genes → vertices, colors, wheels (pure functions).
-**world.js** — physics simulation, breakage, scoring.
+**world.js** — physics simulation, breakage, scoring (runs only inside the worker).
+**physics_worker.js** — Web Worker owning all physics + evolution. Loop: `setInterval(4ms)` + real-time accumulator (`floor` + remainder, `MAX_CATCHUP = 2s`); auto-advances cars and generations. Protocol: main→worker `init`/`sync`/`pause`/`resume`/`replaceCar`; worker→main `snapshot`/`carStarted`/`carFinished`/`generationDone`/`error`. Main sends `sync` every rAF and renders the latest snapshot; worker timers are never throttled, so simulation runs in real time in background tabs.
+**evolution.js** — population selection/crossover extracted from game.js (worker-only).
 **theme.js** — dark/light theme toggle, persisted to localStorage.
 **hud.js** — HTML overlay: score, time, table, graphs.
 **camera.js** — viewport management: position, smoothing, resize, coordinate transforms.
 **renderer.js** — canvas rendering: grid, track, chassis, wheels, debris, sparks, parents.
-**game.js** — main loop, population (size=32), selection, crossover.
+**game.js** — thin bridge: spawns the worker, rAF loop requests a snapshot and renders/HUDs it, paste-DNA dialog, pause key. No physics on the main thread.
 
 ## Chromosome (DNA)
 ```
@@ -55,17 +58,11 @@ Decoded via `CarBuilder.decodeChromosome()`:
 - Camera: X instant, Y smooth lerp with `CAMERA_Y_OFFSET = 2`.
 
 ## Background Mode
-- Dual loop with Page Visibility API (`visibilitychange`):
-  - **Visible**: `requestAnimationFrame` — physics + rendering.
-  - **Hidden**: `setInterval(4ms)` — physics only, no rendering.
-- `doPhysicsStep()` in game.js: one `world.step()` + car finished/generation transition logic. Shared by both loops.
-- `runBackgroundStep()`: measures real elapsed via `performance.now()`, computes exact number of steps (`Math.round(elapsed / TIME_STEP)`), runs them in batch. Compensates for browser timer throttling.
-- Camera is snapped instantly on return via `renderer.setCamera()`.
-- **Known limitation**: `BG_MAX_DT = 10` caps catch-up per tick. If browser throttles `setInterval` to ~1/min, only 600 frames (10s) are simulated per tick instead of 3600 (60s). Simulation runs ~6× slower than real time.
-- **Fix options** (not implemented):
-  - A) Increase `BG_MAX_DT` (e.g., 300) — full speed but rAF unresponsive during catch-up.
-  - B) **Web Worker** — move physics (`world.js` + planck.js) to worker where timers are never throttled, message results back for rendering. Most reliable.
-  - C) Chunked catch-up — process 50ms worth of steps, reschedule via `setTimeout(fn, 0)`.
+- All physics and evolution run in `js/physics_worker.js` (DedicatedWorker). Worker timers are never throttled by the browser, so the simulation runs at real speed even when the tab is hidden — the old dual-loop/Page-Visibility hack is gone.
+- Main thread: `requestAnimationFrame` loop posts `{type:'sync'}` each frame; worker replies with a full state snapshot (chassis/wheel/axle transforms, broken-segment flags, world-space polygons for debris and sparks, score/time/stats, flag position). When hidden, rAF stops → no snapshots → zero overhead, physics keeps running.
+- Snapshots carry world-space vertex arrays (flat `Float32Array` [x0,y0,…]) computed in the worker via `body.getWorldPoint()`; static geometry (chassis triangles, mount boxes, wheel radii/colors) is re-derived on the main thread from the chromosome via `CarBuilder.getCarGeometry()`.
+- Car/generation transitions happen entirely in the worker (`carStarted`/`carFinished`/`generationDone` events); camera snaps on `carStarted`.
+- Note: use `floor` + remainder accumulator for step counting — `round(elapsed/TIME_STEP)` at a 4ms tick silently drops the fractional part and can stall the simulation forever.
 
 ## Git
 - NEVER commit or push without explicit user permission.
