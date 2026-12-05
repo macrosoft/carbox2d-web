@@ -98,8 +98,10 @@ const World = (function () {
 
     World.prototype.onPostSolve = function(contact, impulse) {
         for (let fb = 0; fb < 2; fb++) {
+            const impulses = impulse.normalImpulses;
+            if (!impulses || impulses.length === 0) continue;
             const fixture = fb === 0 ? contact.getFixtureA() : contact.getFixtureB();
-            const maxImpulse = Math.max(...impulse.normalImpulses);
+            const maxImpulse = Math.max(...impulses);
 
             let fixtureColor = null;
 
@@ -132,7 +134,7 @@ const World = (function () {
                 if (wm && wm.points) {
                     for (let i = 0; i < wm.pointCount; i++) {
                         this.addSparksList(
-                            impulse.normalImpulses[i] || maxImpulse,
+                            impulses[i] || maxImpulse,
                             wm.points[i],
                             fixtureColor
                         );

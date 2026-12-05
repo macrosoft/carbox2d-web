@@ -153,10 +153,43 @@ const Chromosome = (function () {
         });
     }
 
+    const GENE_BYTES = GENES_SIZE * 4;
+    const COLOR_HEX_LEN = Config.NUM_COLORS * 6;
+
     function deserialize(str) {
-        const data = JSON.parse(str);
+        let data;
+        try {
+            data = JSON.parse(str);
+        } catch (e) {
+            throw new Error('not valid JSON');
+        }
+        if (!data || typeof data !== 'object') {
+            throw new Error('expected an object');
+        }
+        if (typeof data.g !== 'string' || typeof data.c !== 'string') {
+            throw new Error('missing genes (g) or colors (c) field');
+        }
+        if (data.c.length !== COLOR_HEX_LEN || !/^[0-9a-fA-F]+$/.test(data.c)) {
+            throw new Error('colors: expected ' + COLOR_HEX_LEN + ' hex characters');
+        }
+
+        let binary;
+        try {
+            binary = atob(data.g);
+        } catch (e) {
+            throw new Error('genes: invalid base64');
+        }
+        if (binary.length !== GENE_BYTES) {
+            throw new Error('genes: expected ' + GENE_BYTES + ' bytes, got ' + binary.length);
+        }
         const genes = new Float32Array(GENES_SIZE);
         decodeFloat32(data.g, genes);
+        for (let i = 0; i < GENES_SIZE; i++) {
+            if (!Number.isFinite(genes[i])) {
+                throw new Error('genes: non-finite value at index ' + i);
+            }
+        }
+
         return { genes: genes, colors: decodeColors(data.c) };
     }
 
