@@ -140,7 +140,16 @@ const Renderer = (function () {
     };
 
     Renderer.prototype.draw = function (chassis, parentChromos, sparks) {
-        this.resize();
+        // Resize не вызываем каждый кадр без необходимости: присваивание
+        // canvas.width/height в Camera.resize() приводит к reallocation буфера
+        // и сбросу состояния ctx. Проверяем только фактические изменения:
+        // размер окна, DPR (зум браузера, смена монитора) — дёшево, без аллокаций.
+        const dpr = window.devicePixelRatio || 1;
+        if (this.camera.dpr !== dpr
+            || this.camera.w !== window.innerWidth
+            || this.camera.h !== window.innerHeight) {
+            this.resize();
+        }
         this.camera.updateCamera();
 
         const ctx   = this.ctx,

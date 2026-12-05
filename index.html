@@ -23,6 +23,7 @@
             --hud-winner: green;
             --hud-loser: red;
             --hud-unique: #0055ff;
+            --hud-stat-color: red;
             --pause-color: blue;
             --dialog-input-bg: #f0ede0;
             --dialog-input-text: #111;
@@ -40,6 +41,7 @@
             --hud-winner: #4c4;
             --hud-loser: #f66;
             --hud-unique: #6699ff;
+            --hud-stat-color: red;
             --pause-color: #6af;
             --dialog-input-bg: #1a1a2e;
             --dialog-input-text: #ccc;
@@ -85,6 +87,65 @@
         .dialog-btn:hover { opacity:0.8; }
         .dialog-btn:active { opacity:0.5; }
         .dialog-btn + .dialog-btn { margin-left:6px; }
+
+        /* ===== HUD ===== */
+        #hudOverlay {
+            position:fixed; top:0; left:0; width:100vw; height:100vh;
+            pointer-events:none; font-family:monospace; user-select:none;
+        }
+        #hudPause {
+            position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+            font-size:32px; color:var(--pause-color);
+            text-shadow:1px 1px 2px rgba(0,0,0,0.5); display:none;
+        }
+        #hudTableContainer {
+            position:absolute; top:18px; left:5px;
+            background:var(--hud-bg); padding:4px 8px; pointer-events:auto;
+            font-size:12px; color:var(--hud-text);
+        }
+        #hudTableHeader { margin-bottom:2px; }
+        .hudColIdx   { display:inline-block; width:20px; text-align:left; }
+        .hudColScore { display:inline-block; width:48px; text-align:right; }
+        .hudColTime  { display:inline-block; width:50px; text-align:right; }
+
+        #hudScore {
+            position:absolute; bottom:15%; left:50%; transform:translateX(-50%);
+            font-size:24px; color:var(--hud-stat-color);
+            text-shadow:1px 1px 2px rgba(0,0,0,0.3);
+        }
+        #hudStats {
+            position:absolute; top:40px; right:12px;
+            font-size:14px; color:var(--hud-stat-color); text-align:right;
+            text-shadow:1px 1px 2px rgba(0,0,0,0.3);
+        }
+        #hudStats > div { margin-top:2px; }
+        #hudStats > div:first-child { margin-top:0; }
+        #hudGenWrap {
+            position:absolute; top:12px; left:50%; transform:translateX(-50%);
+            font-size:14px; color:var(--hud-gen-color);
+            text-shadow:1px 1px 2px rgba(0,0,0,0.3);
+        }
+        #hudGraph {
+            position:absolute; top:60px; left:50%; transform:translateX(-50%);
+            width:600px; height:200px; background:transparent; border:none;
+        }
+
+        .hudRow {
+            font-size:12px; margin-top:1px; padding-top:1px;
+            border-top:1px solid var(--hud-border);
+            cursor:pointer; position:relative; color:var(--hud-text);
+        }
+        .hudRow:hover { background:var(--hud-row-hover); }
+        .hudRow .hudColIdx { padding-left:2px; }
+        .hudRow .copyIcon {
+            position:absolute; left:125px; top:0; opacity:0; font-size:11px;
+            color:var(--hud-icon-color); white-space:nowrap;
+        }
+        .hudRow:hover .copyIcon { opacity:1; }
+        .hudRow .copyIcon.ok { color:var(--hud-icon-ok); }
+        .hudRowWinner { color:var(--hud-winner)!important; }
+        .hudRowLoser  { color:var(--hud-loser)!important; }
+        .hudRowUnique { color:var(--hud-unique)!important; }
     </style>
 </head>
 <body>

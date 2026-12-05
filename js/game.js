@@ -49,15 +49,25 @@
     function doPaste() {
         const text = pasteTextarea.value.trim();
         if (!text) return;
+        let chromo;
         try {
-            const chromo = Chromosome.deserialize(text);
-            const targetIdx = _carIndex + 1 < Config.POPULATION_SIZE ? _carIndex + 1 : _carIndex;
-            _population[targetIdx] = chromo;
-            closePasteDialog();
+            chromo = Chromosome.deserialize(text);
         } catch (e) {
             pasteError.textContent = 'Invalid DNA: ' + e.message;
             pasteError.style.display = 'block';
+            return;
         }
+        chromo.parents = null;
+        const targetIdx = _carIndex + 1 < Config.POPULATION_SIZE ? _carIndex + 1 : _carIndex;
+        _population[targetIdx] = chromo;
+        // Если вставили в слот текущей (последней) машины — мир уже построен
+        // со старой хромосомой и вставка была бы молча проигнорирована.
+        // Пересобираем мир: забег этой машины ещё не завершён, результат не сохранён.
+        if (targetIdx === _carIndex && world) {
+            world.reset(chromo);
+            renderer.setCamera(world.getChassisPos().x, world.getChassisPos().y + Config.CAMERA_Y_OFFSET);
+        }
+        closePasteDialog();
     }
 
     pasteBtn.addEventListener('click', openPasteDialog);
@@ -87,6 +97,7 @@
     let _prevIndexed = [];
     let _flagPos = null;
     let _bestDist = 0;
+    let world = null;
 
     function shuffle(arr) {
         for (let q = arr.length - 1; q > 0; q--) {
@@ -262,7 +273,7 @@
         Renderer.setTrackData(track);
 
         startGeneration();
-        let world = new World.World(_population[0]);
+        world = new World.World(_population[0]);
         renderer.setCamera(world.getChassisPos().x, world.getChassisPos().y + Config.CAMERA_Y_OFFSET);
 
         let lastTick = null;

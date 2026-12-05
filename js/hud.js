@@ -18,36 +18,32 @@ const HUD = (function () {
 
     const _maxRuns = Config.POPULATION_SIZE;
 
+    // Внешний вид HUD целиком описан в <style> index.html (см. /* ===== HUD ===== */).
+    // Здесь только разметка с классами/id и логика.
     function init() {
         _container = document.createElement('div');
-        _container.style.cssText =
-            'position:fixed;' +
-            'top:0;left:0;width:100vw;height:100vh;' +
-            'pointer-events:none;font-family:monospace;user-select:none;';
+        _container.id = 'hudOverlay';
 
         _container.innerHTML =
-            '<div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:32px;color:var(--pause-color);text-shadow:1px 1px 2px rgba(0,0,0,0.5);display:none;" id="hudPause">[PAUSE]</div>' +
+            '<div id="hudPause">[PAUSE]</div>' +
 
-            '<div id="hudTableContainer" style="position:absolute;top:18px;left:5px;background:var(--hud-bg);padding:4px 8px;pointer-events:auto;">' +
-            '<div style="font-size:12px;color:var(--hud-text);margin-bottom:2px;">' +
-            '<span style="display:inline-block;width:20px;text-align:left;">#</span>' +
-            '<span style="display:inline-block;width:48px;text-align:right;">Score</span>' +
-            '<span style="display:inline-block;width:50px;text-align:right;">Time</span></div>' +
+            '<div id="hudTableContainer">' +
+            '<div id="hudTableHeader">' +
+            '<span class="hudColIdx">#</span>' +
+            '<span class="hudColScore">Score</span>' +
+            '<span class="hudColTime">Time</span></div>' +
             '<div id="hudTableBody"></div></div>' +
 
-            '<div style="position:absolute;bottom:15%;left:50%;transform:translateX(-50%);font-size:24px;color:red;text-shadow:1px 1px 2px rgba(0,0,0,0.3);">' +
-            '<span id="hudScore">Score: 0.0</span></div>' +
+            '<span id="hudScore">Score: 0.0</span>' +
 
-            '<div style="position:absolute;top:40px;right:12px;font-size:14px;color:red;text-align:right;text-shadow:1px 1px 2px rgba(0,0,0,0.3);">' +
+            '<div id="hudStats">' +
             '<div><span id="hudTime">Time: 5:00</span></div>' +
-            '<div style="margin-top:2px;"><span id="hudTorque">Torque: 0.0</span></div>' +
-            '<div style="margin-top:2px;"><span id="hudMass">Mass: 0.0</span></div>' +
-            '<div style="margin-top:2px;"><span id="hudSpeed">Speed: 0.0</span></div></div>' +
+            '<div><span id="hudTorque">Torque: 0.0</span></div>' +
+            '<div><span id="hudMass">Mass: 0.0</span></div>' +
+            '<div><span id="hudSpeed">Speed: 0.0</span></div></div>' +
 
-             '<div style="position:absolute;top:12px;left:50%;transform:translateX(-50%);font-size:14px;color:var(--hud-gen-color);text-shadow:1px 1px 2px rgba(0,0,0,0.3);">' +
-             '<span id="hudGen">Generation: 0</span></div>' +
-             '<canvas id="hudGraph" style="position:absolute;top:60px;left:50%;transform:translateX(-50%);width:600px;height:200px;background:transparent;border:none;"></canvas>';
-
+            '<div id="hudGenWrap"><span id="hudGen">Generation: 0</span></div>' +
+            '<canvas id="hudGraph"></canvas>';
 
         document.body.appendChild(_container);
 
@@ -91,58 +87,33 @@ const HUD = (function () {
         _genEl.textContent = 'Generation: ' + (gen + 1) + '  Car: ' + (carIndex + 1);
     }
 
+    // Подсветка строки и иконка «копировать» при наведении — чистый CSS
+    // (.hudRow:hover, .hudRow:hover .copyIcon), обработчики не нужны.
     function _createRow(displayIndex, score, time, copyIndex, colorClass) {
         const row = document.createElement('div');
-        row.style.fontSize = '12px';
-        row.style.marginTop = '1px';
-        row.style.borderTop = '1px solid var(--hud-border)';
-        row.style.paddingTop = '1px';
-        row.style.cursor = 'pointer';
-        row.style.position = 'relative';
-        if (colorClass) {
-            row.className = colorClass;
-        } else {
-            row.style.color = 'var(--hud-text)';
-        }
+        row.className = 'hudRow' + (colorClass ? ' ' + colorClass : '');
         row.innerHTML =
-            '<span style="display:inline-block;width:20px;text-align:left;padding-left:2px;">' + displayIndex + '</span>' +
-            '<span style="display:inline-block;width:48px;text-align:right;">' + score.toFixed(1) + '</span>' +
-            '<span style="display:inline-block;width:50px;text-align:right;">' + formatTime(time) + '</span>' +
-            '<span class="copyIcon" style="position:absolute;left:125px;top:0;opacity:0;font-size:11px;color:var(--hud-icon-color);white-space:nowrap;">📋</span>';
+            '<span class="hudColIdx">' + displayIndex + '</span>' +
+            '<span class="hudColScore">' + score.toFixed(1) + '</span>' +
+            '<span class="hudColTime">' + formatTime(time) + '</span>' +
+            '<span class="copyIcon">📋</span>';
 
-        (function(rowIdx, rowEl) {
-            rowEl.addEventListener('mouseenter', function() {
-                rowEl.style.background = 'var(--hud-row-hover)';
-                const icon = rowEl.querySelector('.copyIcon');
-                if (icon) icon.style.opacity = '1';
+        const icon = row.querySelector('.copyIcon');
+        row.addEventListener('click', function(e) {
+            e.stopPropagation();
+            if (!_copyCallback) return;
+            const chromo = _copyCallback(copyIndex);
+            if (!chromo) return;
+            navigator.clipboard.writeText(Chromosome.serialize(chromo)).then(function() {
+                icon.textContent = '✓';
+                icon.classList.add('ok');
+                clearTimeout(_copyTimers[copyIndex]);
+                _copyTimers[copyIndex] = setTimeout(function() {
+                    icon.textContent = '📋';
+                    icon.classList.remove('ok');
+                }, 1500);
             });
-            rowEl.addEventListener('mouseleave', function() {
-                rowEl.style.background = '';
-                const icon = rowEl.querySelector('.copyIcon');
-                if (icon) icon.style.opacity = '0';
-            });
-            rowEl.addEventListener('click', function(e) {
-                e.stopPropagation();
-                if (_copyCallback) {
-                    const chromo = _copyCallback(rowIdx);
-                    if (chromo) {
-                        navigator.clipboard.writeText(Chromosome.serialize(chromo)).then(function() {
-                            const icon = rowEl.querySelector('.copyIcon');
-                            if (icon) {
-                                icon.textContent = '✓';
-                                icon.style.opacity = '1';
-                                icon.style.color = 'var(--hud-icon-ok)';
-                                clearTimeout(_copyTimers[rowIdx]);
-                                _copyTimers[rowIdx] = setTimeout(function() {
-                                    icon.textContent = '📋';
-                                    icon.style.color = 'var(--hud-icon-color)';
-                                }, 1500);
-                            }
-                        });
-                    }
-                }
-            });
-        })(copyIndex, row);
+        });
 
         return row;
     }
@@ -159,16 +130,6 @@ const HUD = (function () {
 
     function showResults(indexed) {
         _tableBody.innerHTML = '';
-        const styleId = 'hudHighlightStyle';
-        if (!document.getElementById(styleId)) {
-            const styleEl = document.createElement('style');
-            styleEl.id = styleId;
-            styleEl.textContent =
-                '.hudRowWinner{color:var(--hud-winner)!important;}' +
-                '.hudRowLoser{color:var(--hud-loser)!important;}' +
-                '.hudRowUnique{color:var(--hud-unique)!important;}';
-            document.head.appendChild(styleEl);
-        }
 
         for (let i = 0; i < indexed.length; i++) {
             const item = indexed[i];
