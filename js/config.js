@@ -54,6 +54,7 @@ const Config = (function () {
         CAT_CAR: 0x0001,
         CAT_TRACK: 0x0002,
         CAT_DEBRIS: 0x0004,
+        CAT_SPARK: 0x0008,
 
         // World physics constants
         START_POS_X: -500,

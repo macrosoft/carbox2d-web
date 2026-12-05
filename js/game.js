@@ -284,10 +284,12 @@
         }
 
         function runBackgroundStep() {
-            if (_paused) return;
+            // Таймстемп обновляем даже на паузе, иначе после снятия паузы
+            // elapsed будет огромен и даст burst из BG_MAX_DT шагов одним тиком
             const now = performance.now();
-            let elapsed = (now - _bgLastTick) / 1000;
+            const elapsed = (now - _bgLastTick) / 1000;
             _bgLastTick = now;
+            if (_paused) return;
             if (elapsed > BG_MAX_DT) elapsed = BG_MAX_DT;
             const steps = Math.round(elapsed / Config.TIME_STEP);
             for (let i = 0; i < steps; i++) {

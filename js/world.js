@@ -3,7 +3,7 @@ const World = (function () {
 
     const DEBRIS_FILTER = { filterCategoryBits: Config.CAT_DEBRIS, filterMaskBits: Config.CAT_CAR | Config.CAT_TRACK | Config.CAT_DEBRIS };
     const DEBRIS_PENDING_FILTER = { filterCategoryBits: Config.CAT_DEBRIS, filterMaskBits: Config.CAT_TRACK | Config.CAT_DEBRIS };
-    const TRACK_FILTER = { filterCategoryBits: Config.CAT_TRACK, filterMaskBits: Config.CAT_CAR | Config.CAT_DEBRIS };
+    const TRACK_FILTER = { filterCategoryBits: Config.CAT_TRACK, filterMaskBits: Config.CAT_CAR | Config.CAT_DEBRIS | Config.CAT_SPARK };
 
     let _trackCount = 0;
     let _trackData = null;
@@ -216,9 +216,8 @@ const World = (function () {
                 body.createFixture(new planck.BoxShape(hw, hh), {
                     density: 0.5,
                     restitution: 0.7,
-                    filterCategoryBits: Config.CAT_CAR | Config.CAT_TRACK,
-                    filterMaskBits: Config.CAT_TRACK,
-                    filterGroupIndex: -1
+                    filterCategoryBits: Config.CAT_SPARK,
+                    filterMaskBits: Config.CAT_TRACK
                 });
 
                 const speed = Math.max(3.0, this.getSpeed());
