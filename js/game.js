@@ -251,6 +251,13 @@
     });
 
     TrackLoader.load().then(function (track) {
+        initGame(track);
+    }).catch(function (e) {
+        console.error('Failed to load track:', e);
+        document.body.insertAdjacentText('afterbegin', 'Error: ' + e.message);
+    });
+
+    function initGame(track) {
         World.load(track);
         Renderer.setTrackData(track);
 
@@ -341,6 +348,6 @@
         }
 
         _rafId = requestAnimationFrame(frame);
-    });
+    }
 
 })();

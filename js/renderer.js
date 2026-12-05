@@ -293,14 +293,7 @@ const Renderer = (function () {
                 while (fix) {
                     const shape = fix.getShape();
                     if (shape.m_vertices && shape.m_vertices.length === 4) {
-                        ctx.beginPath();
-                        ctx.moveTo(shape.m_vertices[0].x * scale, -shape.m_vertices[0].y * scale);
-                        for (let vv = 1; vv < 4; vv++) {
-                            ctx.lineTo(shape.m_vertices[vv].x * scale, -shape.m_vertices[vv].y * scale);
-                        }
-                        ctx.closePath();
-                        ctx.fill();
-                        ctx.stroke();
+                        drawPolyVerts(ctx, shape.m_vertices, scale, axleColor, axleColor);
                     }
                     fix = fix.getNext();
                 }
@@ -353,17 +346,8 @@ const Renderer = (function () {
             if (mShape.m_vertices && mShape.m_vertices.length === 4) {
                 const wIdx = mountFix.wheelIndex;
                 const mountCol = chassis.axleColors && chassis.axleColors[wIdx] ? chassis.axleColors[wIdx] : 'rgb(128,128,128)';
-
-                ctx.beginPath();
-                ctx.moveTo(mShape.m_vertices[0].x * scale, -mShape.m_vertices[0].y * scale);
-                for (let vIdx = 1; vIdx < 4; vIdx++) {
-                    ctx.lineTo(mShape.m_vertices[vIdx].x * scale, -mShape.m_vertices[vIdx].y * scale);
-                }
-                ctx.closePath();
-                ctx.fillStyle = mountCol.replace('rgb', 'rgba').replace(')', ',' + Config.RGBA_ALPHA + ')');
-                ctx.fill();
-                ctx.strokeStyle = mountCol;
-                ctx.stroke();
+                drawPolyVerts(ctx, mShape.m_vertices, scale,
+                    mountCol.replace('rgb', 'rgba').replace(')', ',' + Config.RGBA_ALPHA + ')'), mountCol);
             }
             mountFix = mountFix.getNext();
         }
@@ -389,17 +373,8 @@ const Renderer = (function () {
         while (fix) {
             const shape = fix.getShape();
             if (shape.m_vertices) {
-                const verts = shape.m_vertices;
-                ctx.beginPath();
-                ctx.moveTo(verts[0].x * scale, -verts[0].y * scale);
-                for (let v = 1; v < verts.length; v++) {
-                    ctx.lineTo(verts[v].x * scale, -verts[v].y * scale);
-                }
-                ctx.closePath();
-                ctx.fillStyle = color.replace('rgb', 'rgba').replace(')', ',' + Config.RGBA_ALPHA + ')');
-                ctx.fill();
-                ctx.strokeStyle = color;
-                ctx.stroke();
+                drawPolyVerts(ctx, shape.m_vertices, scale,
+                    color.replace('rgb', 'rgba').replace(')', ',' + Config.RGBA_ALPHA + ')'), color);
             }
             fix = fix.getNext();
         }
@@ -425,15 +400,8 @@ const Renderer = (function () {
             while (fix) {
                 const shape = fix.getShape();
                 if (shape.m_vertices) {
-                    const verts = shape.m_vertices;
-                    ctx.fillStyle = color.replace('rgb', 'rgba').replace(')', ',' + Config.RGBA_ALPHA + ')');
-                    ctx.beginPath();
-                    ctx.moveTo(verts[0].x * scale, -verts[0].y * scale);
-                    for (let v = 1; v < verts.length; v++) {
-                        ctx.lineTo(verts[v].x * scale, -verts[v].y * scale);
-                    }
-                    ctx.closePath();
-                    ctx.fill();
+                    drawPolyVerts(ctx, shape.m_vertices, scale,
+                        color.replace('rgb', 'rgba').replace(')', ',' + Config.RGBA_ALPHA + ')'), null);
                 }
                 fix = fix.getNext();
             }
@@ -506,6 +474,25 @@ const Renderer = (function () {
         ctx.moveTo(bx, by);
         ctx.lineTo(bx, topY);
         ctx.stroke();
+    }
+
+    // Рисует замкнутый полигон из локальных вершин fixture в мировых координатах screen-space.
+    // fillColor/strokeColor — null, если соответствующая обводка/заливка не нужна.
+    function drawPolyVerts(ctx, verts, scale, fillColor, strokeColor) {
+        ctx.beginPath();
+        ctx.moveTo(verts[0].x * scale, -verts[0].y * scale);
+        for (let v = 1; v < verts.length; v++) {
+            ctx.lineTo(verts[v].x * scale, -verts[v].y * scale);
+        }
+        ctx.closePath();
+        if (fillColor) {
+            ctx.fillStyle = fillColor;
+            ctx.fill();
+        }
+        if (strokeColor) {
+            ctx.strokeStyle = strokeColor;
+            ctx.stroke();
+        }
     }
 
     function drawRotRect(ctx, toX, toY, scale, x, y, angle, hw, hh) {
