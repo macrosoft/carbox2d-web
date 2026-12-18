@@ -25,6 +25,15 @@
     let _lastCarIndex = -1;
     let _runsThisGen = false;
 
+    // Ссылки на DOM диалога вставки объявлены до обработчика keydown,
+    // который читает pasteDialog (иначе возникла бы зависимость от TDZ).
+    const pasteBtn = document.getElementById('pasteBtn');
+    const pasteDialog = document.getElementById('pasteDialog');
+    const pasteTextarea = document.getElementById('pasteTextarea');
+    const pasteError = document.getElementById('pasteError');
+    const pasteOk = document.getElementById('pasteOk');
+    const pasteCancel = document.getElementById('pasteCancel');
+
     window.addEventListener('keydown', function (e) {
         if (e.code !== 'Space') return;
         const tag = e.target && e.target.tagName;
@@ -43,13 +52,6 @@
         Theme.toggle();
         themeBtn.innerHTML = Theme.isDark() ? SUN_ICON : MOON_ICON;
     });
-
-    const pasteBtn = document.getElementById('pasteBtn');
-    const pasteDialog = document.getElementById('pasteDialog');
-    const pasteTextarea = document.getElementById('pasteTextarea');
-    const pasteError = document.getElementById('pasteError');
-    const pasteOk = document.getElementById('pasteOk');
-    const pasteCancel = document.getElementById('pasteCancel');
 
     function openPasteDialog() {
         pasteTextarea.value = '';
