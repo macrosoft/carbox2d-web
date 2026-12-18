@@ -3,6 +3,17 @@ const CarFactory = (function () {
 
     const CAR_FILTER = { filterCategoryBits: Config.CAT_CAR, filterMaskBits: Config.CAT_TRACK | Config.CAT_DEBRIS, filterGroupIndex: -1 };
 
+    // Порог слома фикстуры = BREAK_STRENGTH * масса фикстуры.
+    // Считается один раз при создании (shape+density неизменны до destroy),
+    // чтобы post-solve на каждом контакте не аллоцировал MassData/Vec2.
+    // Используется в World.onPostSolve (fixture.breakStrength).
+    function setBreakStrength(fixture) {
+        const md = { mass: 0, center: planck.Vec2(0, 0), I: 0 };
+        fixture.getMassData(md);
+        fixture.breakStrength = Config.BREAK_STRENGTH * md.mass;
+        return fixture;
+    }
+
     // Принимает уже декодированные данные машины (см. CarBuilder.computeCarData),
     // чтобы не декодировать хромосому повторно
     function computeDropY(carData) {
@@ -47,6 +58,7 @@ const CarFactory = (function () {
                 { density: 2, friction: Config.TRACK_FRICTION, restitution: 0.05, ...CAR_FILTER }
             );
             fixture.segmentIndex = i;
+            setBreakStrength(fixture);
             segFixtures.push(fixture);
         }
         return { segFixtures };
@@ -94,6 +106,7 @@ const CarFactory = (function () {
         );
         mountFixture.axleMount = true;
         mountFixture.wheelIndex = i;
+        setBreakStrength(mountFixture);
         chassis.mountFixtures.push(mountFixture);
         chassis.axleBreakFlags.push(false);
         chassis.wheelActive.push(true);
@@ -112,6 +125,7 @@ const CarFactory = (function () {
         );
         axleFixture.axleBodyFixture = true;
         axleFixture.wheelIndex = i;
+        setBreakStrength(axleFixture);
 
         chassis.axleShapeSlots.push({
             fixture: axleFixture,

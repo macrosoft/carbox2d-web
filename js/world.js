@@ -91,12 +91,6 @@ const World = (function () {
         this._initState(newChromo || this.chromo);
     };
 
-    function getFixtureMass(fixture) {
-        const md = { mass: 0, center: planck.Vec2(0, 0), I: 0 };
-        fixture.getMassData(md);
-        return md.mass;
-    }
-
     World.prototype.onPostSolve = function(contact, impulse) {
         for (let fb = 0; fb < 2; fb++) {
             const impulses = impulse.normalImpulses;
@@ -110,12 +104,9 @@ const World = (function () {
             if (segIdx !== undefined && segIdx !== null) {
                 fixtureColor = this.chassis.colors ? this.chassis.colors[segIdx] : null;
 
-                if (this.chassis.segFixtures[segIdx]) {
-                    const mass = getFixtureMass(fixture);
-                    const strength = Config.BREAK_STRENGTH * mass;
-                    if (strength < maxImpulse) {
-                        this.chassis.segmentBreakFlags[segIdx] = true;
-                    }
+                // breakStrength предрассчитан при создании фикстуры (car_factory)
+                if (this.chassis.segFixtures[segIdx] && maxImpulse > fixture.breakStrength) {
+                    this.chassis.segmentBreakFlags[segIdx] = true;
                 }
             }
 
@@ -123,9 +114,7 @@ const World = (function () {
             if (wheelIdx !== -1) {
                 fixtureColor = this.chassis.axleColors ? this.chassis.axleColors[wheelIdx] : null;
 
-                const mass = getFixtureMass(fixture);
-                const strength = Config.BREAK_STRENGTH * mass;
-                if (strength < maxImpulse) {
+                if (maxImpulse > fixture.breakStrength) {
                     this.chassis.axleBreakFlags[wheelIdx] = true;
                 }
             }
