@@ -10,6 +10,7 @@
 //
 // Протокол (worker → main):
 //   {type:'snapshot', state}              — состояние мира для рендеринга/HUD
+//   {type:'population', population}       — состав популяции (копия DNA из HUD)
 //   {type:'carStarted', carIndex, generation, chromo}
 //   {type:'carFinished', carIndex, score, time}
 //   {type:'generationDone', generation, avgScores, maxScores, prevIndexed, population}
@@ -218,6 +219,9 @@ function init(track) {
     World.load(track);
     _population = Evolution.generateInitialPopulation();
     _world = new World.World(_population[0]);
+    // Main thread не имеет доступа к популяции, а копия DNA из таблицы HUD
+    // работает уже на поколении 0 — шлём состав сразу, до carStarted.
+    post({ type: 'population', population: _population });
     post({ type: 'carStarted', carIndex: 0, generation: 0, chromo: _population[0] });
     _lastTick = performance.now();
     _tickTimer = setInterval(tick, TICK_MS);
@@ -227,6 +231,7 @@ function replaceCar(chromo) {
     chromo.parents = null;
     const targetIdx = _carIndex + 1 < Config.POPULATION_SIZE ? _carIndex + 1 : _carIndex;
     _population[targetIdx] = chromo;
+    post({ type: 'population', population: _population });
     // Если вставили в слот текущей (последней) машины — мир пересобираем.
     // carStarted отправляем, чтобы main снапнул камеру на новую машину.
     if (targetIdx === _carIndex && _world) {

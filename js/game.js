@@ -114,6 +114,9 @@
             case 'snapshot':
                 _lastSnapshot = msg.state;
                 break;
+            case 'population':
+                _population = msg.population;
+                break;
             case 'carStarted':
                 _currentChromo = msg.chromo;
                 _generation = msg.generation;
