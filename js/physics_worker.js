@@ -45,9 +45,20 @@ let _flagPos = null;
 let _bestDist = 0;
 let _lastTick = 0;
 let _acc = 0;
+let _tickTimer = 0;
 
 function post(msg) {
     self.postMessage(msg);
+}
+
+// Фатальная ошибка симуляции: без остановки интервала tick() падал бы
+// каждые 4 мс и спамил ошибками, а мир остался бы в сломанном состоянии.
+function fatal(err) {
+    if (_tickTimer) {
+        clearInterval(_tickTimer);
+        _tickTimer = 0;
+    }
+    post({ type: 'error', message: 'Simulation halted: ' + String((err && err.stack) || err) });
 }
 
 // Локальные вершины shape → плоский Float32Array мировых координат [x0,y0,x1,y1,...]
@@ -177,25 +188,29 @@ function finishCar() {
 }
 
 function tick() {
-    const now = performance.now();
-    _acc += (now - _lastTick) / 1000;
-    _lastTick = now;
-    // На паузе accumulator сбрасываем, иначе после снятия паузы
-    // будет burst из MAX_CATCHUP шагов одним тиком
-    if (_paused) { _acc = 0; return; }
-    if (_acc > MAX_CATCHUP) _acc = MAX_CATCHUP;
+    try {
+        const now = performance.now();
+        _acc += (now - _lastTick) / 1000;
+        _lastTick = now;
+        // На паузе accumulator сбрасываем, иначе после снятия паузы
+        // будет burst из MAX_CATCHUP шагов одним тиком
+        if (_paused) { _acc = 0; return; }
+        if (_acc > MAX_CATCHUP) _acc = MAX_CATCHUP;
 
-    // Важно: floor + остаток, а не round — при тике 4мс шаг 1/60с даёт
-    // 0.24 шага, и round() потерял бы дробную часть каждый тик forever.
-    const steps = Math.floor(_acc / Config.TIME_STEP);
-    _acc -= steps * Config.TIME_STEP;
-    for (let i = 0; i < steps; i++) {
-        _world.step();
-        if (_world.isStopped()) {
-            _acc = 0;
-            finishCar();
-            break;
+        // Важно: floor + остаток, а не round — при тике 4мс шаг 1/60с даёт
+        // 0.24 шага, и round() потерял бы дробную часть каждый тик forever.
+        const steps = Math.floor(_acc / Config.TIME_STEP);
+        _acc -= steps * Config.TIME_STEP;
+        for (let i = 0; i < steps; i++) {
+            _world.step();
+            if (_world.isStopped()) {
+                _acc = 0;
+                finishCar();
+                break;
+            }
         }
+    } catch (err) {
+        fatal(err);
     }
 }
 
@@ -205,7 +220,7 @@ function init(track) {
     _world = new World.World(_population[0]);
     post({ type: 'carStarted', carIndex: 0, generation: 0, chromo: _population[0] });
     _lastTick = performance.now();
-    setInterval(tick, TICK_MS);
+    _tickTimer = setInterval(tick, TICK_MS);
 }
 
 function replaceCar(chromo) {
@@ -240,7 +255,9 @@ self.onmessage = function (e) {
                 break;
         }
     } catch (err) {
+        // Исключение уже отправлено мейну; повторный throw сюда ничего не
+        // добавляет (сообщение потеряно), а для init() означал бы заведомо
+        // мёртвый воркер без предупреждения.
         post({ type: 'error', message: String((err && err.stack) || err) });
-        throw err;
     }
 };
