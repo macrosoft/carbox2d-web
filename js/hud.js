@@ -104,19 +104,59 @@ const HUD = (function () {
             e.stopPropagation();
             if (!_copyCallback) return;
             const chromo = _copyCallback(copyIndex);
-            if (!chromo) return;
-            navigator.clipboard.writeText(Chromosome.serialize(chromo)).then(function() {
-                icon.textContent = '✓';
-                icon.classList.add('ok');
-                clearTimeout(_copyTimers[copyIndex]);
-                _copyTimers[copyIndex] = setTimeout(function() {
-                    icon.textContent = '📋';
-                    icon.classList.remove('ok');
-                }, 1500);
+            if (!chromo) {
+                // Нет DNA для этого слота — показываем ошибку вместо тишины
+                _flashIcon(icon, copyIndex, '✗', 'err');
+                return;
+            }
+            _copyToClipboard(Chromosome.serialize(chromo)).then(function(ok) {
+                _flashIcon(icon, copyIndex, ok ? '✓' : '✗', ok ? 'ok' : 'err');
             });
         });
 
         return row;
+    }
+
+    function _flashIcon(icon, copyIndex, text, cls) {
+        icon.textContent = text;
+        icon.classList.add(cls);
+        clearTimeout(_copyTimers[copyIndex]);
+        _copyTimers[copyIndex] = setTimeout(function() {
+            icon.textContent = '📋';
+            icon.classList.remove('ok', 'err');
+        }, 1500);
+    }
+
+    // Clipboard API требует secure context (https или localhost) и может
+    // быть отклонён разрешением браузера — тогда fallback на execCommand.
+    function _legacyCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        let ok = false;
+        try {
+            ok = document.execCommand('copy');
+        } catch (_) {
+            ok = false;
+        }
+        document.body.removeChild(ta);
+        return ok;
+    }
+
+    // Разрешается в true/false — никогда не reject
+    function _copyToClipboard(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            return navigator.clipboard.writeText(text).then(
+                function() { return true; },
+                function() { return _legacyCopy(text); }
+            );
+        }
+        return Promise.resolve(_legacyCopy(text));
     }
 
     function saveRun(index, score, elapsedSec) {
