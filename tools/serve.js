@@ -19,7 +19,13 @@ const MIME = {
 };
 
 http.createServer(function (req, res) {
-    let urlPath = decodeURIComponent(req.url.split('?')[0]);
+    let urlPath;
+    try {
+        urlPath = decodeURIComponent(req.url.split('?')[0]);
+    } catch (_) {
+        res.writeHead(400);
+        return res.end('Bad request');
+    }
     if (urlPath === '/') urlPath = '/index.html';
 
     const filePath = path.normalize(path.join(ROOT, urlPath));

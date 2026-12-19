@@ -63,9 +63,10 @@ const Evolution = (function () {
         const parentSet = new Set();
         for (let i = 0; i < Config.TOP_CROSS_COUNT; i++) parentSet.add(i);
 
-        // top-N of mass (indexed[TOP_CROSS_COUNT..23], всего 20 кандидатов) —
-        // найти TOP_CROSS_COUNT самых уникальных относительно элиты
-        const MASS_POOL_END = 24;
+        // top-N of mass (indexed[TOP_CROSS_COUNT..POPULATION_SIZE-2*TOP_CROSS_COUNT),
+        // всего 20 кандидатов при дефолтных настройках) — найти TOP_CROSS_COUNT
+        // самых уникальных относительно элиты. Выведено из Config, а не хардкод 24
+        const MASS_POOL_END = Config.POPULATION_SIZE - Config.TOP_CROSS_COUNT * 2;
         const uniquenessValues = [];
         for (let i = Config.TOP_CROSS_COUNT; i < MASS_POOL_END; i++) {
             const u = computeUniquenessIndex(indexed[0].chromo.genes, indexed[i].chromo.genes);

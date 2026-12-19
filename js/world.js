@@ -67,7 +67,12 @@ const World = (function () {
         initPhysics(this);
         const carData = CarBuilder.computeCarData(chromo);
         this.chassis = CarFactory.createCar(this.world, chromo, carData);
-        this.startPos = planck.Vec2(Config.START_POS_X, CarFactory.computeDropY(carData));
+        // Фактическая позиция тела, куда CarFactory поставил машину, —
+        // а не пересчёт computeDropY вторым разом. ВАЖНО: getPosition()
+        // возвращает живую ссылку на внутренний m_xf.p, поэтому клонируем,
+        // иначе startPos будет дрейфовать вместе с машиной
+        const p = this.chassis.getPosition();
+        this.startPos = planck.Vec2(p.x, p.y);
         this.iteration = 0;
         this.maxPosition = 0;
         this.furthestPos = null;
@@ -84,7 +89,7 @@ const World = (function () {
     function World(chromo) {
         this._initState(chromo);
         this.TRACK_LENGTH = Config.TRACK_LENGTH;
-        this.MAX_ITERATION = Config.TIME_LIMIT * 60;
+        this.MAX_ITERATION = Math.round(Config.TIME_LIMIT / Config.TIME_STEP);
     }
 
     World.prototype.reset = function (newChromo) {
@@ -149,8 +154,10 @@ const World = (function () {
         }
 
         const slot = chassis.axleShapeSlots[i];
-        if (slot) {
+        // Только при первом разрушении: обломки оси плодим один раз
+        if (slot && slot.fixture) {
             slot.body.destroyFixture(slot.fixture);
+            slot.fixture = null;
             const axleDebrisFixt = slot.body.createFixture(
                 new planck.BoxShape(Config.AXLE_BOX_HW, Config.AXLE_BOX_HH, planck.Vec2(Config.AXLE_BOX_OFFSET_X, Config.AXLE_BOX_OFFSET_Y), 0),
                 { density: 20, friction: Config.TRACK_FRICTION, restitution: 0.05, ...DEBRIS_PENDING_FILTER }
@@ -254,6 +261,7 @@ const World = (function () {
         const debrisFixt = debrisBody.createFixture(shape, { density: 2, friction: Config.TRACK_FRICTION, restitution: 0.05, ...DEBRIS_PENDING_FILTER });
         this.debrisPending.push({ fixture: debrisFixt, body: debrisBody, nextStep: 0 });
         debrisBody.setLinearVelocity(vel);
+        debrisBody.setAngularVelocity(chassis.getAngularVelocity());
 
         chassis.debris.push({ body: debrisBody, color: chassis.colors[i] });
 
@@ -423,11 +431,11 @@ const World = (function () {
     };
 
     World.prototype.getTime = function () {
-        return this.iteration / 60;
+        return this.iteration * Config.TIME_STEP;
     };
 
     World.prototype.getRemainingTime = function () {
-        return (this.MAX_ITERATION - this.iteration) / 60;
+        return (this.MAX_ITERATION - this.iteration) * Config.TIME_STEP;
     };
 
     World.prototype.isStopped = function () {

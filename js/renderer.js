@@ -1,19 +1,34 @@
 const Renderer = (function () {
     'use strict';
 
+    // Палитра зависит только от темы: кэшируем, чтобы не аллоцировать
+    // объект на каждый вызов (в draw() это десятки раз за кадр)
+    let _paletteCache = null;
+    let _paletteDark = null;
+
     function _getColors() {
-        if (Theme.isDark()) {
-            return {
-                bg:         '#1a1a2e',
-                gridMinor:  '#2a2a4a',
-                gridMajor:  '#ff66b2',
-                track:      'rgba(100,100,150,0.6)',
-                line:       '#bbb',
-                stroke:     '#ddd',
-                parentBg:   'rgba(30,30,60,0.8)',
-                parentEdge: '#555'
-            };
-        }
+        const dark = Theme.isDark();
+        if (_paletteCache && _paletteDark === dark) return _paletteCache;
+        const palette = dark ? _darkPalette() : _lightPalette();
+        _paletteCache = palette;
+        _paletteDark = dark;
+        return palette;
+    }
+
+    function _darkPalette() {
+        return {
+            bg:         '#1a1a2e',
+            gridMinor:  '#2a2a4a',
+            gridMajor:  '#ff66b2',
+            track:      'rgba(100,100,150,0.6)',
+            line:       '#bbb',
+            stroke:     '#ddd',
+            parentBg:   'rgba(30,30,60,0.8)',
+            parentEdge: '#555'
+        };
+    }
+
+    function _lightPalette() {
         return {
             bg:         '#FFFFC8',
             gridMinor:  '#CCCCCC',
@@ -35,6 +50,19 @@ const Renderer = (function () {
     function setTrackData(track) {
         _trackCount = track.count;
         _trackData = track.data;
+    }
+
+    // Статичная геометрия зависит только от хромосомы, которая после
+    // создания не мутируется (гены/цвета). Кэшируем по идентичности
+    // объекта: раньше getCarGeometry() декодировал хромосому каждый кадр.
+    const _geometryCache = new WeakMap();
+    function cachedGeometry(chromo) {
+        let geom = _geometryCache.get(chromo);
+        if (!geom) {
+            geom = CarBuilder.getCarGeometry(chromo);
+            _geometryCache.set(chromo, geom);
+        }
+        return geom;
     }
 
     function Renderer(canvas) {
@@ -171,10 +199,13 @@ const Renderer = (function () {
         ctx.fillStyle = _getColors().bg;
         ctx.fillRect(0, 0, w, h);
 
-        const worldLeft   = Math.floor((camX - w / 2) / GRID_STEP) * GRID_STEP;
-        const worldRight  = Math.ceil((camX + w / 2) / GRID_STEP) * GRID_STEP;
-        const worldBottom = Math.floor((camY - h / 2) / GRID_STEP) * GRID_STEP;
-        const worldTop    = Math.ceil((camY + h / 2) / GRID_STEP) * GRID_STEP;
+        // w/h — пиксели, camX/camY — мировые единицы: полуширину экрана
+        // обязательно делим на scale, иначе сетка рисовалась по всему
+        // диапазону ±960 мировых единиц вместо видимых ±(w/2)/scale
+        const worldLeft   = Math.floor((camX - w / 2 / scale) / GRID_STEP) * GRID_STEP;
+        const worldRight  = Math.ceil((camX + w / 2 / scale) / GRID_STEP) * GRID_STEP;
+        const worldBottom = Math.floor((camY - h / 2 / scale) / GRID_STEP) * GRID_STEP;
+        const worldTop    = Math.ceil((camY + h / 2 / scale) / GRID_STEP) * GRID_STEP;
 
         ctx.lineWidth = 0.5;
 
@@ -201,9 +232,19 @@ const Renderer = (function () {
 
         drawRotRect(ctx, toX, toY, scale, -513, 0, 0, 10, Config.TRACK_THICK);
 
+        // Кэшируем палитру один раз на кадр вместо вызова _getColors()
+        // внутри каждого drawRotRect
+        const colors = _getColors();
         for (let i = 0; i < _trackCount; i++) {
             const base = i * 3;
-            drawRotRect(ctx, toX, toY, scale, _trackData[base], _trackData[base + 1], _trackData[base + 2], Config.TRACK_HALF_W, Config.TRACK_THICK);
+            const tx = _trackData[base];
+            // Пропускаем сегменты вне видимой области: повёрнутый сегмент длиной
+            // 2*TRACK_HALF_W + 2*TRACK_THICK, поэтому запас = обе суммы
+            if (tx < worldLeft - Config.TRACK_HALF_W - Config.TRACK_THICK
+                || tx > worldRight + Config.TRACK_HALF_W + Config.TRACK_THICK) {
+                continue;
+            }
+            drawRotRect(ctx, toX, toY, scale, tx, _trackData[base + 1], _trackData[base + 2], Config.TRACK_HALF_W, Config.TRACK_THICK, colors);
         }
 
         if (this.flagPos) {
@@ -211,7 +252,7 @@ const Renderer = (function () {
         }
 
         if (state && chromo) {
-            const geometry = CarBuilder.getCarGeometry(chromo);
+            const geometry = cachedGeometry(chromo);
             this.drawChassis(state, geometry, toX, toY, scale);
             this.drawSparks(state.sparks, toX, toY, scale);
         }
@@ -233,7 +274,7 @@ const Renderer = (function () {
                 ctx.lineWidth = 1;
                 ctx.strokeRect(px, py, frameW, frameH);
 
-                const geom = CarBuilder.getCarGeometry(pc);
+                const geom = cachedGeometry(pc);
                 ctx.save();
                 ctx.translate(px + frameW / 2, py + frameH / 2);
                 self.drawLightChassis(geom, 0, 0, pScale, 0);
@@ -446,7 +487,8 @@ const Renderer = (function () {
         }
     }
 
-    function drawRotRect(ctx, toX, toY, scale, x, y, angle, hw, hh) {
+    function drawRotRect(ctx, toX, toY, scale, x, y, angle, hw, hh, colors) {
+        colors = colors || _getColors();
         const sx = toX(x);
         const sy = toY(y);
         const rw = hw * 2 * scale;
@@ -455,7 +497,7 @@ const Renderer = (function () {
         ctx.save();
         ctx.translate(sx, sy);
         ctx.rotate(-angle);
-        ctx.fillStyle   = _getColors().track;
+        ctx.fillStyle   = colors.track;
         ctx.fillRect(-hw * scale, -hh * scale, rw, rh);
         ctx.strokeRect(-hw * scale, -hh * scale, rw, rh);
         ctx.restore();

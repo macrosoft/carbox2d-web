@@ -3,6 +3,9 @@
 
     const canvas = document.getElementById('gameCanvas');
     const renderer = new Renderer.Renderer(canvas);
+    // Явно, а не лениво из HUD.update(): saveRun/showResults раньше
+    // могли получить _tableBody === null при событии раньше первого кадра
+    HUD.init();
 
     window.addEventListener('resize', function () {
         renderer.resize();

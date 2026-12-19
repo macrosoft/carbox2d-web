@@ -185,8 +185,10 @@ const Chromosome = (function () {
         const genes = new Float32Array(GENES_SIZE);
         decodeFloat32(data.g, genes);
         for (let i = 0; i < GENES_SIZE; i++) {
-            if (!Number.isFinite(genes[i])) {
-                throw new Error('genes: non-finite value at index ' + i);
+            // Декодер (CarBuilder) предполагает гены в [0, 1]: вне диапазона
+            // получаются отрицательные/вырожденные magnitudes и колеса
+            if (!Number.isFinite(genes[i]) || genes[i] < 0 || genes[i] > 1) {
+                throw new Error('genes: value out of [0, 1] at index ' + i);
             }
         }
 

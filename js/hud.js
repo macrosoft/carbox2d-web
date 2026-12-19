@@ -160,6 +160,7 @@ const HUD = (function () {
     }
 
     function saveRun(index, score, elapsedSec) {
+        if (!_container) init();
         if (_runs.length >= _maxRuns) _runs.shift();
         _runs.push({ index: index, score: score, time: elapsedSec });
 
@@ -170,6 +171,7 @@ const HUD = (function () {
     }
 
     function showResults(indexed) {
+        if (!_container) init();
         _tableBody.innerHTML = '';
 
         for (let i = 0; i < indexed.length; i++) {
@@ -199,8 +201,15 @@ const HUD = (function () {
         _copyCallback = fn;
     }
 
+    let _lastGraphAvg = null;
+    let _lastGraphMax = null;
+
     function drawGraphs(avgScores, maxScores) {
-        if (!_graphCtx) return;
+        // Данные меняются только на generationDone (main получает новые
+        // массивы); перерисовывать график 60 раз в секунду — лишняя работа
+        if (!_graphCtx || avgScores === _lastGraphAvg && maxScores === _lastGraphMax) return;
+        _lastGraphAvg = avgScores;
+        _lastGraphMax = maxScores;
         const ctx = _graphCtx;
         const w = _graphCanvas.width;
         const h = _graphCanvas.height;
@@ -212,7 +221,12 @@ const HUD = (function () {
         ctx.clearRect(0, 0, w, h);
         if (avgScores.length < 2) return;
 
-        let maxVal = Math.max(...maxScores, 1);
+        // Без spread: при сотнях поколений аргументы Math.max могут
+        // переполнить стек вызовов
+        let maxVal = 1;
+        for (let i = 0; i < maxScores.length; i++) {
+            if (maxScores[i] > maxVal) maxVal = maxScores[i];
+        }
 
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';

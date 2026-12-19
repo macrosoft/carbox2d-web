@@ -216,6 +216,12 @@ function tick() {
 }
 
 function init(track) {
+    // Повторный init не должен плодить второй интервал tick()
+    if (_tickTimer) {
+        clearInterval(_tickTimer);
+        _tickTimer = 0;
+        _acc = 0;
+    }
     World.load(track);
     _population = Evolution.generateInitialPopulation();
     _world = new World.World(_population[0]);
@@ -228,6 +234,7 @@ function init(track) {
 }
 
 function replaceCar(chromo) {
+    if (!_world || _population.length === 0) return; // ещё нет init
     chromo.parents = null;
     const targetIdx = _carIndex + 1 < Config.POPULATION_SIZE ? _carIndex + 1 : _carIndex;
     _population[targetIdx] = chromo;
